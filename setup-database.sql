@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS leads (
   phone TEXT,
   source TEXT NOT NULL,
   interest TEXT NOT NULL,
-  note TEXT,
+  notes TEXT,
   assigned_to UUID REFERENCES users(id) ON DELETE SET NULL
 );
 
@@ -64,6 +64,7 @@ DROP POLICY IF EXISTS "users_view_own_record" ON users;
 DROP POLICY IF EXISTS "authenticated_view_roles" ON roles;
 DROP POLICY IF EXISTS "authenticated_access_users" ON users;
 DROP POLICY IF EXISTS "authenticated_access_leads" ON leads;
+DROP POLICY IF EXISTS "leads_public_insert" ON leads;
 
 -- Users table policies
 CREATE POLICY "users_view_own_record" ON users
@@ -77,8 +78,12 @@ CREATE POLICY "authenticated_view_roles" ON roles
   FOR SELECT USING (auth.role() = 'authenticated');
 
 -- Leads table policies
+-- Authenticated users (staff) can do everything
 CREATE POLICY "authenticated_access_leads" ON leads
   FOR ALL USING (auth.role() = 'authenticated');
+-- Anonymous users (public lead form / onboarding) can insert only
+CREATE POLICY "leads_public_insert" ON leads
+  FOR INSERT WITH CHECK (true);
 
 -- =====================================================
 -- 5. CREATE USER MANAGEMENT FUNCTION

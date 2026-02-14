@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { OnboardingFlow } from "./OnboardingFlow";
 import { type OnboardingData } from "../lib/onboarding-schema";
-import { supabase } from "../lib/supabase";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { Button } from "./ui/button";
 import { useNavigate } from "react-router-dom";
 import {
@@ -28,30 +28,31 @@ export const LandingPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   const handleComplete = async (data: OnboardingData) => {
+    console.log("Onboarding complete, saving lead...", data);
     setIsLoading(true);
     try {
-      // Optionally save to Supabase if configured
-      if (supabase) {
-        try {
-          const leadData = {
-            name: data.step1.name,
-            email: data.step1.email,
-            phone: data.step2?.phone || null,
-            source: data.step2?.source || "Other",
-            interest: data.step3?.interest || "",
-            note: data.step3?.note || null,
-          };
+      const leadData = {
+        name: data.step1.name,
+        email: data.step1.email,
+        phone: data.step2?.phone ?? null,
+        source: data.step2?.source ?? "Other",
+        interest: data.step3?.interest ?? "",
+        notes: data.step3?.note ?? null,
+      };
 
-          const { error } = await supabase.from("leads").insert([leadData]);
+      if (!isSupabaseConfigured) {
+        console.warn(
+          "Supabase not configured: add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env and restart dev server"
+        );
+      }
 
-          if (error) {
-            console.error("Supabase error:", error);
-            // Continue anyway - don't fail the user experience
-          }
-        } catch (supabaseError) {
-          console.error("Supabase connection error:", supabaseError);
-          // Continue anyway - don't fail the user experience
+      try {
+        const { error } = await supabase.from("leads").insert([leadData]);
+        if (error) {
+          console.error("Supabase lead insert failed:", error.message, error);
         }
+      } catch (supabaseError) {
+        console.error("Supabase connection error:", supabaseError);
       }
 
       // Simulate a brief delay for better UX

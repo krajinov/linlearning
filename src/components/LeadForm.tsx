@@ -49,7 +49,7 @@ export const LeadForm: React.FC = () => {
         source:
           data.source === "Other" ? data.otherSource || "Other" : data.source,
         interest: data.interest,
-        note: data.note || undefined,
+        notes: data.note || undefined,
       };
 
       const { error } = await supabase.from("leads").insert([finalData]);

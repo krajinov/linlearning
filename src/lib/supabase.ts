@@ -1,10 +1,28 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-// Create Supabase client
-export const supabase = createClient(supabaseUrl || "", supabaseAnonKey || "");
+const hasValidEnv =
+  supabaseUrl &&
+  supabaseAnonKey &&
+  supabaseUrl.startsWith("https://") &&
+  supabaseUrl !== "your_supabase_project_url";
+
+// Create Supabase client (use placeholder if env missing so app still loads)
+let supabase: SupabaseClient;
+try {
+  supabase = createClient(
+    hasValidEnv ? supabaseUrl : "https://placeholder.supabase.co",
+    hasValidEnv ? supabaseAnonKey : "placeholder-anon-key"
+  );
+} catch {
+  supabase = createClient("https://placeholder.supabase.co", "placeholder-anon-key");
+}
+export { supabase };
+
+/** True when .env has real Supabase URL/key (not placeholder). Use to skip or warn on insert. */
+export const isSupabaseConfigured = !!hasValidEnv;
 
 // Database types for TypeScript
 export interface Lead {
@@ -15,7 +33,7 @@ export interface Lead {
   phone?: string;
   source: string;
   interest: string;
-  note?: string;
+  notes?: string;
   assigned_to?: string;
 }
 
