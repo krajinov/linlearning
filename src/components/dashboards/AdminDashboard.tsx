@@ -6,7 +6,6 @@ import {
   BarChart3,
   Settings,
   Home,
-  ChevronDown,
   Mail,
   FileText,
 } from "lucide-react";
@@ -18,13 +17,12 @@ import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
-  SidebarHeaderDescription,
   SidebarHeaderTitle,
   SidebarNav,
   SidebarNavItem,
-  SidebarNavLink,
   SidebarToggle,
 } from "@/components/ui/sidebar";
+import { cn } from "@/lib/utils";
 
 export const AdminDashboard: React.FC = () => {
   const location = useLocation();
@@ -79,28 +77,22 @@ export const AdminDashboard: React.FC = () => {
                 const isActive = location.pathname === item.href;
                 return (
                   <SidebarNavItem key={item.name}>
-                    <SidebarNavLink
-                      asChild
-                      className={`transition-colors duration-200 ${
+                    <Link
+                      to={item.href}
+                      className={cn(
+                        "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-200",
                         isActive
                           ? "bg-blue-50 text-blue-700 border-r-2 border-blue-600"
                           : "text-gray-700 hover:bg-gray-50 hover:text-gray-900"
-                      }`}
+                      )}
                     >
-                      <Link
-                        to={item.href}
-                        className="flex items-center gap-3 px-3 py-2.5"
-                      >
-                        <item.icon
-                          className={`h-5 w-5 ${
-                            isActive ? "text-blue-600" : "text-gray-500"
-                          }`}
-                        />
-                        {!isCollapsed && (
-                          <span className="font-medium">{item.name}</span>
-                        )}
-                      </Link>
-                    </SidebarNavLink>
+                      <item.icon
+                        className={cn("h-5 w-5", isActive ? "text-blue-600" : "text-gray-500")}
+                      />
+                      {!isCollapsed && (
+                        <span className="font-medium">{item.name}</span>
+                      )}
+                    </Link>
                   </SidebarNavItem>
                 );
               })}

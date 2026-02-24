@@ -36,13 +36,13 @@ export const LandingPage: React.FC = () => {
       const leadData = {
         name: data.step1.name,
         email: data.step1.email,
-        phone: data.step2?.phone ?? null,
+        phone: data.step2?.phone ?? undefined,
         source: data.step2?.source ?? "Other",
         interest: data.step3?.interest ?? "",
-        notes: data.step3?.note ?? null,
+        notes: data.step3?.note ?? undefined,
         consent_marketing: data.consent_marketing,
         consent_privacy: data.consent_privacy,
-        user_agent: data.user_agent ?? (typeof navigator !== "undefined" ? navigator.userAgent : null),
+        user_agent: data.user_agent ?? (typeof navigator !== "undefined" ? navigator.userAgent : undefined),
       };
 
       if (!isSupabaseConfigured) {

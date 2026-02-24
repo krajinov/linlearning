@@ -87,9 +87,13 @@ export const LeadsTable: React.FC = () => {
           return;
         }
 
-        const userRole = (userData?.roles as any)?.name;
-        setUserRole(userRole);
-        const appUserId = (userData as any)?.id as string | undefined;
+        const roles = userData?.roles;
+        const userRole = Array.isArray(roles)
+          ? (roles[0] as { name?: string } | undefined)?.name
+          : roles
+            ? (roles as { name?: string }).name
+            : undefined;
+        setUserRole(userRole ?? "");
 
         // If super admin, fetch sub-admins for assignment
         if (userRole === "super_admin") {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { TrendingUp, TrendingDown, Users, Mail, Calendar, BarChart3 } from "lucide-react";
+import { TrendingUp, Users, Mail, Calendar } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 interface AnalyticsData {

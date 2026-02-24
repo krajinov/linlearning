@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  OnboardingSchema,
   OnboardingStep1Schema,
   OnboardingStep2Schema,
   OnboardingStep3Schema,
@@ -52,7 +51,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
   const [step1Data, setStep1Data] = useState<OnboardingStep1 | null>(null);
   const [step2Data, setStep2Data] = useState<OnboardingStep2 | null>(null);
-  const [step3Data, setStep3Data] = useState<OnboardingStep3 | null>(null);
 
   const handleStep1Submit = async (data: OnboardingStep1) => {
     setStep1Data(data);
@@ -67,7 +65,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   };
 
   const handleStep3Submit = async (data: OnboardingStep3) => {
-    setStep3Data(data);
     setCompletedSteps((prev) => new Set([...prev, 3]));
 
     // Complete the onboarding
@@ -178,13 +175,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
     switch (currentStep) {
       case 1:
-        currentForm.handleSubmit(handleStep1Submit)();
+        (currentForm.handleSubmit as (fn: (data: OnboardingStep1) => Promise<void>) => () => void)(handleStep1Submit)();
         break;
       case 2:
-        currentForm.handleSubmit(handleStep2Submit)();
+        (currentForm.handleSubmit as (fn: (data: OnboardingStep2) => Promise<void>) => () => void)(handleStep2Submit)();
         break;
       case 3:
-        currentForm.handleSubmit(handleStep3Submit)();
+        (currentForm.handleSubmit as (fn: (data: OnboardingStep3) => Promise<void>) => () => void)(handleStep3Submit)();
         break;
     }
   };

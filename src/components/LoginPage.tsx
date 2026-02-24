@@ -227,35 +227,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
     }
   };
 
-  const handleSignOut = async () => {
-    try {
-      const { error } = await supabase.auth.signOut();
-
-      if (error) {
-        throw error;
-      }
-
-      toast({
-        variant: "success",
-        title: "Signed Out",
-        description: "You have been successfully signed out.",
-      });
-
-      // The parent component should handle the redirect
-      window.location.reload(); // Simple redirect for demo
-    } catch (error) {
-      console.error("Sign out error:", error);
-      toast({
-        variant: "destructive",
-        title: "Sign Out Error",
-        description:
-          error instanceof Error
-            ? error.message
-            : "An error occurred while signing out.",
-      });
-    }
-  };
-
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">

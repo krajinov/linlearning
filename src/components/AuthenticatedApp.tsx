@@ -34,10 +34,16 @@ export const AuthenticatedApp: React.FC = () => {
           .eq("id", session.user.id)
           .single();
 
+        const roles = userData?.roles;
+        const role = Array.isArray(roles)
+          ? (roles[0] as { name?: string } | undefined)?.name
+          : roles
+            ? (roles as { name?: string }).name
+            : undefined;
         setUser({
           id: session.user.id,
           email: session.user.email || "",
-          role: userData?.roles?.name || "user",
+          role: role || "user",
         });
       }
     };
@@ -61,7 +67,7 @@ export const AuthenticatedApp: React.FC = () => {
                 Lead Management System
               </h1>
               <p className="text-sm text-gray-600">
-                Welcome, {user.email} {user.role && `(${user.role})`}
+                Welcome, {user?.email ?? ""} {user?.role ? `(${user.role})` : ""}
               </p>
             </div>
             <button

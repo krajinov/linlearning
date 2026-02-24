@@ -34,10 +34,16 @@ export const RoleBasedRouter: React.FC = () => {
             .eq("id", session.user.id)
             .single();
 
+          const roles = userData?.roles;
+          const role = Array.isArray(roles)
+            ? (roles[0] as { name?: string } | undefined)?.name
+            : roles
+              ? (roles as { name?: string }).name
+              : undefined;
           setUser({
             id: session.user.id,
             email: session.user.email || "",
-            role: userData?.roles?.name || "user",
+            role: role || "user",
           });
         }
       } catch (error) {

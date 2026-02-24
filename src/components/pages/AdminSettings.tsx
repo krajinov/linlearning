@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Save, Shield, Database, Bell, Globe, Key } from "lucide-react";
+import { Save, Shield, Database, Globe, Key } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 
@@ -140,22 +140,30 @@ export const AdminSettings: React.FC = () => {
                     {field.type === "checkbox" ? (
                       <input
                         type="checkbox"
-                        checked={field.value}
-                        onChange={(e) => field.onChange(e.target.checked)}
+                        checked={field.value as boolean}
+                        onChange={(e) =>
+                          (field.onChange as (value: boolean) => void)(e.target.checked)
+                        }
                         className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                       />
                     ) : field.type === "number" ? (
                       <input
                         type="number"
-                        value={field.value}
-                        onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
+                        value={field.value as number}
+                        onChange={(e) =>
+                          (field.onChange as (value: number) => void)(
+                            parseInt(e.target.value) || 0
+                          )
+                        }
                         className="w-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
                     ) : (
                       <input
-                        type={field.type}
-                        value={field.value}
-                        onChange={(e) => field.onChange(e.target.value)}
+                        type={field.type as "text" | "email"}
+                        value={field.value as string}
+                        onChange={(e) =>
+                          (field.onChange as (value: string) => void)(e.target.value)
+                        }
                         className="w-64 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
                     )}
