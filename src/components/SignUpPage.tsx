@@ -165,21 +165,23 @@ export const SignUpPage: React.FC<SignUpPageProps> = ({ onSignUp }) => {
     } catch (error: unknown) {
       console.error("Authentication error:", error);
 
-      // Provide more specific error messages
       let errorMessage = "An error occurred during authentication.";
+      const message =
+        error instanceof Error ? error.message : String(error);
 
-      if (error instanceof Error && error.message) {
-        if (error.message.includes("already registered")) {
-          errorMessage =
-            "This email is already registered. Please try signing in instead.";
-        } else if (error.message.includes("password")) {
-          errorMessage =
-            "Password does not meet requirements. Please ensure it has at least 8 characters with uppercase, lowercase, number, and special character.";
-        } else if (error.message.includes("email")) {
-          errorMessage = "Please enter a valid email address.";
-        } else {
-          errorMessage = error.message;
-        }
+      if (message.includes("already registered")) {
+        errorMessage =
+          "This email is already registered. Please try signing in instead.";
+      } else if (message.includes("Database error saving new user") || message.includes("saving new user")) {
+        errorMessage =
+          "A database trigger is blocking sign-up. Ask your administrator to run the sign-up fix script (setup-signup-fix.sql) in the Supabase SQL Editor, then try again.";
+      } else if (message.includes("password")) {
+        errorMessage =
+          "Password does not meet requirements. Please ensure it has at least 8 characters with uppercase, lowercase, number, and special character.";
+      } else if (message.includes("email")) {
+        errorMessage = "Please enter a valid email address.";
+      } else if (message) {
+        errorMessage = message;
       }
 
       toast({

@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/lib/supabase";
+import { supabase, isSupabaseConfigured, logAuditEvent } from "@/lib/supabase";
 import { useToast } from "@/hooks/use-toast";
 import { Toaster } from "@/components/ui/toaster";
 import { Eye, EyeOff, Loader2, ArrowLeft } from "lucide-react";
+
+const LOGIN_TIMEOUT_MS = 20_000;
 
 interface User {
   id: string;
@@ -27,7 +29,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
     e.preventDefault();
     setLoading(true);
 
-    try {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      toast({
+        variant: "destructive",
+        title: "Not configured",
+        description:
+          "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env",
+      });
+      return;
+    }
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(
+        () => reject(new Error("Request timed out. Check your connection and try again.")),
+        LOGIN_TIMEOUT_MS
+      );
+    });
+
+    const loginWork = async () => {
       // Sign in functionality
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
@@ -38,9 +58,71 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
         throw error;
       }
 
-      if (data.user) {
-        // Get user role from users and roles tables
-        const { data: userData, error: userError } = await supabase
+      if (!data.user) {
+        toast({
+          variant: "destructive",
+          title: "Authentication Error",
+          description: "No user data returned from authentication.",
+        });
+        return;
+      }
+
+      // Get user role from users and roles tables
+      const { data: userData, error: userError } = await supabase
+        .from("users")
+        .select(
+          `
+          id,
+          email,
+          role_id,
+          roles (
+            name
+          )
+        `
+        )
+        .eq("user_id", data.user.id)
+        .maybeSingle();
+
+      if (userError) {
+        console.error("Error fetching user data:", userError);
+        toast({
+          variant: "destructive",
+          title: "User Data Error",
+          description: `Failed to fetch user role: ${userError.message}`,
+        });
+        return;
+      }
+
+      if (!userData) {
+        // User exists in auth but not in public.users — create record
+        const { data: defaultRole } = await supabase
+          .from("roles")
+          .select("id")
+          .eq("name", "sub_admin")
+          .maybeSingle();
+
+        const { error: insertError } = await supabase
+          .from("users")
+          .insert({
+            user_id: data.user.id,
+            email: data.user.email ?? email,
+            role_id: defaultRole?.id ?? null,
+          })
+          .select()
+          .single();
+
+        if (insertError && insertError.code !== "23505") {
+          console.error("Error creating user record on login:", insertError);
+          toast({
+            variant: "destructive",
+            title: "User Not Found",
+            description:
+              "User account not found in database. Please contact an administrator.",
+          });
+          return;
+        }
+
+        const { data: userDataAfterInsert, error: refetchError } = await supabase
           .from("users")
           .select(
             `
@@ -53,26 +135,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
           `
           )
           .eq("user_id", data.user.id)
-          .maybeSingle(); // Use maybeSingle() instead of single() to handle missing records
+          .maybeSingle();
 
-        if (userError) {
-          console.error("Error fetching user data:", userError);
-          console.error("Error details:", {
-            message: userError.message,
-            details: userError.details,
-            hint: userError.hint,
-            code: userError.code,
-          });
-          toast({
-            variant: "destructive",
-            title: "User Data Error",
-            description: `Failed to fetch user role information: ${userError.message}`,
-          });
-          return;
-        }
-
-        if (!userData) {
-          console.error("User not found in database");
+        if (refetchError || !userDataAfterInsert) {
           toast({
             variant: "destructive",
             title: "User Not Found",
@@ -82,10 +147,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
           return;
         }
 
-        const userRole = userData?.roles?.name;
-
+        const userRole = (userDataAfterInsert as { roles?: { name?: string } })?.roles?.name;
         if (!userRole) {
-          console.error("No role found for user");
           toast({
             variant: "destructive",
             title: "Role Error",
@@ -95,33 +158,69 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
           return;
         }
 
+        await logAuditEvent({
+          user_id: (userDataAfterInsert as { id: string }).id,
+          role: userRole,
+          action: "LOGIN",
+          table_name: "auth",
+          user_agent: typeof navigator !== "undefined" ? navigator.userAgent : null,
+        });
+
         onLogin({
           id: data.user.id,
           email: data.user.email || "",
           role: userRole,
         });
-
         toast({
           variant: "success",
           title: "Welcome Back!",
           description: "You have been successfully signed in.",
         });
-      } else {
+        return;
+      }
+
+      const userRole = (userData as { roles?: { name?: string } })?.roles?.name;
+      if (!userRole) {
         toast({
           variant: "destructive",
-          title: "Authentication Error",
-          description: "No user data returned from authentication.",
+          title: "Role Error",
+          description:
+            "User has no assigned role. Please contact an administrator.",
         });
+        return;
       }
+
+      await logAuditEvent({
+        user_id: (userData as { id: string }).id,
+        role: userRole,
+        action: "LOGIN",
+        table_name: "auth",
+        user_agent: typeof navigator !== "undefined" ? navigator.userAgent : null,
+      });
+
+      onLogin({
+        id: data.user.id,
+        email: data.user.email || "",
+        role: userRole,
+      });
+      toast({
+        variant: "success",
+        title: "Welcome Back!",
+        description: "You have been successfully signed in.",
+      });
+    };
+
+    try {
+      await Promise.race([loginWork(), timeoutPromise]);
     } catch (error) {
       console.error("Authentication error:", error);
       toast({
         variant: "destructive",
-        title: "Authentication Error",
+        title: "Sign in failed",
         description:
           error instanceof Error
             ? error.message
-            : "An error occurred during authentication.",
+            : "An error occurred during sign in. Please try again.",
       });
     } finally {
       setLoading(false);

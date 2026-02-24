@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { supabase } from "@/lib/supabase";
+import { submitLeadWithRateLimit, sendLeadConfirmationEmail } from "@/lib/supabase";
 import type { LeadInsert } from "@/lib/supabase";
 import { useToast } from "@/hooks/use-toast";
 
@@ -41,7 +41,7 @@ export const LeadForm: React.FC = () => {
     setIsLoading(true);
 
     try {
-      // If source is "Other", use the otherSource value
+      // Capture existing fields + new fields (user_agent). submitted_at uses DB default.
       const finalData: LeadInsert = {
         name: data.name,
         email: data.email,
@@ -50,13 +50,13 @@ export const LeadForm: React.FC = () => {
           data.source === "Other" ? data.otherSource || "Other" : data.source,
         interest: data.interest,
         notes: data.note || undefined,
+        user_agent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
       };
 
-      const { error } = await supabase.from("leads").insert([finalData]);
+      const { error, leadId } = await submitLeadWithRateLimit(finalData);
 
       if (error) {
-        if (error.message === "Supabase not configured") {
-          // Show a helpful message for development
+        if (error === "Supabase not configured") {
           toast({
             variant: "destructive",
             title: "Configuration Required",
@@ -65,10 +65,18 @@ export const LeadForm: React.FC = () => {
           });
           return;
         }
-        throw error;
+        toast({
+          variant: "destructive",
+          title: "Submission Failed",
+          description: error,
+        });
+        return;
       }
 
-      // Show success toast
+      if (leadId) {
+        sendLeadConfirmationEmail(leadId);
+      }
+
       toast({
         variant: "success",
         title: "Success!",
@@ -76,7 +84,6 @@ export const LeadForm: React.FC = () => {
           "Your information has been submitted successfully. We'll get back to you soon!",
       });
 
-      // Reset form
       reset();
     } catch (err) {
       console.error("Error submitting lead:", err);

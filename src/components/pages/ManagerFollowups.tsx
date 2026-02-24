@@ -25,27 +25,32 @@ export const ManagerFollowups: React.FC = () => {
 
   const fetchFollowups = async () => {
     try {
-      // Get current user ID
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user) return;
 
-      // Fetch leads assigned to this manager and create follow-ups
+      // assigned_to is public.users.id, not auth id
+      const { data: appUser, error: userError } = await supabase
+        .from("users")
+        .select("id")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
+      if (userError || !appUser?.id) return;
+
       const { data: leads, error: leadsError } = await supabase
-        .from("leads")
-        .select("*")
-        .eq("assigned_to", session.user.id);
+        .from("leads_limited")
+        .select("*");
 
       if (leadsError) {
         console.error("Error fetching leads:", leadsError);
         return;
       }
 
-      // Create mock follow-ups based on leads
-      const mockFollowups: FollowUp[] = leads?.map((lead, index) => ({
+      // Create mock follow-ups based on leads (sub_admin sees email_display or hash)
+      const mockFollowups: FollowUp[] = leads?.map((lead: { id: string; name: string; email?: string; email_display?: string; email_hash?: string; interest: string; created_at: string }, index: number) => ({
         id: `followup-${lead.id}`,
         lead_id: lead.id,
         lead_name: lead.name,
-        lead_email: lead.email,
+        lead_email: lead.email ?? lead.email_display ?? (lead.email_hash ? `${lead.email_hash.slice(0, 12)}…` : "—"),
         status: index % 3 === 0 ? "pending" : index % 3 === 1 ? "completed" : "overdue",
         scheduled_date: new Date(Date.now() + (index * 24 * 60 * 60 * 1000)).toISOString(),
         notes: `Follow-up for ${lead.name} regarding ${lead.interest}`,

@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { OnboardingFlow } from "./OnboardingFlow";
 import { type OnboardingData } from "../lib/onboarding-schema";
-import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { submitLeadWithRateLimit, sendLeadConfirmationEmail, isSupabaseConfigured } from "../lib/supabase";
+import { useToast } from "@/hooks/use-toast";
 import { Button } from "./ui/button";
 import { useNavigate } from "react-router-dom";
 import {
@@ -23,14 +24,15 @@ import {
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleComplete = async (data: OnboardingData) => {
-    console.log("Onboarding complete, saving lead...", data);
     setIsLoading(true);
     try {
+      // Capture all fields: existing + consent_marketing, consent_privacy, user_agent (submitted_at uses DB default)
       const leadData = {
         name: data.step1.name,
         email: data.step1.email,
@@ -38,31 +40,53 @@ export const LandingPage: React.FC = () => {
         source: data.step2?.source ?? "Other",
         interest: data.step3?.interest ?? "",
         notes: data.step3?.note ?? null,
+        consent_marketing: data.consent_marketing,
+        consent_privacy: data.consent_privacy,
+        user_agent: data.user_agent ?? (typeof navigator !== "undefined" ? navigator.userAgent : null),
       };
 
       if (!isSupabaseConfigured) {
-        console.warn(
-          "Supabase not configured: add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env and restart dev server"
-        );
+        toast({
+          variant: "destructive",
+          title: "Configuration Required",
+          description:
+            "Please set up your Supabase environment variables in .env and restart the dev server.",
+        });
+        return;
       }
 
-      try {
-        const { error } = await supabase.from("leads").insert([leadData]);
-        if (error) {
-          console.error("Supabase lead insert failed:", error.message, error);
-        }
-      } catch (supabaseError) {
-        console.error("Supabase connection error:", supabaseError);
+      const { error, leadId } = await submitLeadWithRateLimit(leadData);
+
+      if (error) {
+        console.error("Lead submit failed:", error);
+        toast({
+          variant: "destructive",
+          title: "Submission Failed",
+          description: error,
+        });
+        return;
       }
 
-      // Simulate a brief delay for better UX
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      if (leadId) {
+        sendLeadConfirmationEmail(leadId);
+      }
 
+      toast({
+        variant: "success",
+        title: "Success!",
+        description: "Your information has been submitted successfully. We'll get back to you soon!",
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 500));
       setIsSubmitted(true);
       setShowOnboarding(false);
     } catch (error) {
       console.error("Error processing onboarding:", error);
-      alert("An error occurred. Please try again.");
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "An unexpected error occurred. Please try again.",
+      });
     } finally {
       setIsLoading(false);
     }

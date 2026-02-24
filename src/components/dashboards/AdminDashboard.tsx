@@ -8,6 +8,7 @@ import {
   Home,
   ChevronDown,
   Mail,
+  FileText,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -50,6 +51,7 @@ export const AdminDashboard: React.FC = () => {
     { name: "Overview", href: "/admin", icon: Home },
     { name: "Users", href: "/admin/users", icon: Users },
     { name: "Leads", href: "/admin/leads", icon: Mail },
+    { name: "Audit logs", href: "/admin/audit-logs", icon: FileText },
     { name: "Analytics", href: "/admin/analytics", icon: BarChart3 },
     { name: "Settings", href: "/admin/settings", icon: Settings },
   ];

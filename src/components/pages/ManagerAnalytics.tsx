@@ -28,15 +28,20 @@ export const ManagerAnalytics: React.FC = () => {
 
   const fetchAnalytics = async () => {
     try {
-      // Get current user ID
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user) return;
 
-      // Fetch leads assigned to this manager
+      // assigned_to is public.users.id, not auth id
+      const { data: appUser, error: userError } = await supabase
+        .from("users")
+        .select("id")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
+      if (userError || !appUser?.id) return;
+
       const { data: leads, error: leadsError } = await supabase
-        .from("leads")
-        .select("*")
-        .eq("assigned_to", session.user.id);
+        .from("leads_limited")
+        .select("*");
 
       if (leadsError) {
         console.error("Error fetching leads:", leadsError);

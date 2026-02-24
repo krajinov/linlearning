@@ -14,10 +14,14 @@ export const OnboardingStep2Schema = z.object({
   }),
 });
 
-// Step 3: Interest and notes
+// Step 3: Interest, notes, and consents
 export const OnboardingStep3Schema = z.object({
   interest: z.string().min(1, "Interest is required"),
   note: z.string().optional(),
+  consent_marketing: z.boolean(), // optional: can be false if not checked
+  consent_privacy: z.boolean().refine((v) => v === true, {
+    message: "Privacy consent is required",
+  }),
 });
 
 // Combined schema that enforces step order
@@ -26,6 +30,10 @@ export const OnboardingSchema = z
     step1: OnboardingStep1Schema,
     step2: OnboardingStep2Schema.optional(),
     step3: OnboardingStep3Schema.optional(),
+    consent_marketing: z.boolean(),
+    consent_privacy: z.boolean(),
+    user_agent: z.string().optional(),
+    submitted_at: z.coerce.date().optional(),
   })
   .refine(
     (data) => {

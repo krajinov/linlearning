@@ -4,6 +4,7 @@ import {
   Route,
   Navigate,
 } from "react-router-dom";
+import { Toaster } from "@/components/ui/toaster";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { AdminDashboard } from "@/components/dashboards/AdminDashboard";
 import { SubAdminDashboard } from "@/components/dashboards/ManagerDashboard";
@@ -11,6 +12,7 @@ import { AdminOverview } from "@/components/pages/AdminOverview";
 import { AdminUsers } from "@/components/pages/AdminUsers";
 import { AdminAnalytics } from "@/components/pages/AdminAnalytics";
 import { AdminSettings } from "@/components/pages/AdminSettings";
+import { AdminAuditLogs } from "@/components/pages/AdminAuditLogs";
 import { ManagerOverview } from "@/components/pages/ManagerOverview";
 import { ManagerFollowups } from "@/components/pages/ManagerFollowups";
 import { ManagerAnalytics } from "@/components/pages/ManagerAnalytics";
@@ -23,6 +25,8 @@ import { LandingPage } from "@/components/LandingPage";
 
 function App() {
   return (
+    <>
+    <Toaster />
     <Router>
       <Routes>
         {/* Public routes */}
@@ -55,6 +59,7 @@ function App() {
           <Route index element={<AdminOverview />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="leads" element={<LeadsTable />} />
+          <Route path="audit-logs" element={<AdminAuditLogs />} />
           <Route path="analytics" element={<AdminAnalytics />} />
           <Route path="settings" element={<AdminSettings />} />
         </Route>
@@ -85,6 +90,7 @@ function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>
+    </>
   );
 }
 

@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, submitFollowUp } from "@/lib/supabase";
 import type { Lead } from "@/lib/supabase";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
 import {
   ChevronUp,
   ChevronDown,
@@ -11,6 +13,8 @@ import {
   User,
   UserCheck,
 } from "lucide-react";
+
+const FOLLOW_UP_TEMPLATES = ["Welcome", "Check-In"] as const;
 
 type SortField =
   | "name"
@@ -38,7 +42,13 @@ export const LeadsTable: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [userRole, setUserRole] = useState<string>("");
   const [subAdmins, setSubAdmins] = useState<any[]>([]);
+  const [sourceFilter, setSourceFilter] = useState<string>("All");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
+  const [selectedTemplateByLead, setSelectedTemplateByLead] = useState<Record<string, string>>({});
+  const [sendingLeadId, setSendingLeadId] = useState<string | null>(null);
   const rowsPerPage = 10;
+  const { toast } = useToast();
 
   // Fetch leads from Supabase
   useEffect(() => {
@@ -56,11 +66,12 @@ export const LeadsTable: React.FC = () => {
           return;
         }
 
-        // Get user role
+        // Get user role and app user id (public.users.id — assigned_to references this, not auth id)
         const { data: userData, error: userError } = await supabase
           .from("users")
           .select(
             `
+            id,
             role_id,
             roles (
               name
@@ -78,6 +89,7 @@ export const LeadsTable: React.FC = () => {
 
         const userRole = (userData?.roles as any)?.name;
         setUserRole(userRole);
+        const appUserId = (userData as any)?.id as string | undefined;
 
         // If super admin, fetch sub-admins for assignment
         if (userRole === "super_admin") {
@@ -99,18 +111,12 @@ export const LeadsTable: React.FC = () => {
           }
         }
 
-        let query = supabase.from("leads").select("*");
-
-        // Filter leads based on user role
-        if (userRole === "sub_admin") {
-          // Sub-admin can only see leads assigned to them
-          query = query.eq("assigned_to", session.user.id);
-        }
-        // Super admin can see all leads (no filter needed)
-
-        const { data, error } = await query.order("created_at", {
-          ascending: false,
-        });
+        // Super admin: full table (raw email/phone). Sub admin: view only (phone_hash/email_hash).
+        const table = userRole === "super_admin" ? "leads" : "leads_limited";
+        const { data, error } = await supabase
+          .from(table)
+          .select("*")
+          .order("created_at", { ascending: false });
 
         if (error) {
           if (error.message === "Supabase not configured") {
@@ -156,17 +162,45 @@ export const LeadsTable: React.FC = () => {
     }
   };
 
-  // Filter and sort leads based on search term and sort configuration
+  // Filter and sort leads based on search term, source, date range, and sort configuration
   const filteredAndSortedLeads = React.useMemo(() => {
     let filtered = leads;
 
-    // Apply search filter
+    // Apply source filter (normalize: "Others" matches "Other" or "Others" in DB)
+    if (sourceFilter && sourceFilter !== "All") {
+      filtered = filtered.filter((lead) => {
+        const s = lead.source?.toLowerCase() ?? "";
+        const f = sourceFilter.toLowerCase();
+        if (f === "others") return s === "other" || s === "others";
+        return s === f;
+      });
+    }
+
+    // Apply date range filter (submitted_at/created_at)
+    if (dateFrom) {
+      const from = new Date(dateFrom);
+      from.setHours(0, 0, 0, 0);
+      filtered = filtered.filter(
+        (lead) => new Date(lead.created_at) >= from
+      );
+    }
+    if (dateTo) {
+      const to = new Date(dateTo);
+      to.setHours(23, 59, 59, 999);
+      filtered = filtered.filter(
+        (lead) => new Date(lead.created_at) <= to
+      );
+    }
+
+    // Apply search filter (sub_admin has email_hash only, not email)
     if (searchTerm.trim()) {
       const searchLower = searchTerm.toLowerCase();
-      filtered = leads.filter(
+      filtered = filtered.filter(
         (lead) =>
           lead.name.toLowerCase().includes(searchLower) ||
-          lead.email.toLowerCase().includes(searchLower)
+          (lead.email && lead.email.toLowerCase().includes(searchLower)) ||
+          (lead.email_hash && lead.email_hash.toLowerCase().includes(searchLower)) ||
+          (lead.email_display && lead.email_display.toLowerCase().includes(searchLower))
       );
     }
 
@@ -191,7 +225,7 @@ export const LeadsTable: React.FC = () => {
         return bString.localeCompare(aString);
       }
     });
-  }, [leads, searchTerm, sortConfig]);
+  }, [leads, searchTerm, sourceFilter, dateFrom, dateTo, sortConfig]);
 
   // Calculate pagination
   const totalPages = Math.ceil(filteredAndSortedLeads.length / rowsPerPage);
@@ -199,10 +233,10 @@ export const LeadsTable: React.FC = () => {
   const endIndex = startIndex + rowsPerPage;
   const currentLeads = filteredAndSortedLeads.slice(startIndex, endIndex);
 
-  // Reset to first page when search term changes
+  // Reset to first page when filters or search change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm]);
+  }, [searchTerm, sourceFilter, dateFrom, dateTo]);
 
   // Handle column header click for sorting
   const handleSort = (field: SortField) => {
@@ -235,6 +269,24 @@ export const LeadsTable: React.FC = () => {
       return <ChevronDown className="w-4 h-4" />;
     }
     return <ChevronsUpDown className="w-4 h-4" />;
+  };
+
+  const handleSendFollowUp = async (leadId: string, template: string) => {
+    setSendingLeadId(leadId);
+    const { error } = await submitFollowUp(leadId, template);
+    setSendingLeadId(null);
+    if (error) {
+      toast({
+        title: "Error",
+        description: error,
+        variant: "destructive",
+      });
+    } else {
+      toast({
+        title: "Sent",
+        description: `Follow-up "${template}" sent successfully.`,
+      });
+    }
   };
 
   // Format date to user-friendly format
@@ -306,6 +358,52 @@ export const LeadsTable: React.FC = () => {
           </div>
         </div>
 
+        {/* Filter controls */}
+        <div className="px-6 py-4 border-b border-gray-200 bg-gray-50/80">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2">
+              <label htmlFor="source-filter-empty" className="text-sm font-medium text-gray-700 whitespace-nowrap">
+                Source
+              </label>
+              <select
+                id="source-filter-empty"
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+                className="block rounded-md border border-gray-300 bg-white py-2 pl-3 pr-8 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+                <option value="All">All</option>
+                <option value="Google">Google</option>
+                <option value="referral">referral</option>
+                <option value="Others">Others</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="date-from-empty" className="text-sm font-medium text-gray-700 whitespace-nowrap">
+                From
+              </label>
+              <input
+                id="date-from-empty"
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="block rounded-md border border-gray-300 bg-white py-2 px-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="date-to-empty" className="text-sm font-medium text-gray-700 whitespace-nowrap">
+                To
+              </label>
+              <input
+                id="date-to-empty"
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="block rounded-md border border-gray-300 bg-white py-2 px-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+        </div>
+
         <div className="px-6 py-8 text-center">
           <h3 className="text-lg font-semibold text-gray-800 mb-2">
             No Results Found
@@ -324,7 +422,7 @@ export const LeadsTable: React.FC = () => {
         <h2 className="text-xl font-semibold text-gray-900">
           Leads ({leads.length})
         </h2>
-        {searchTerm.trim() && (
+        {(searchTerm.trim() || sourceFilter !== "All" || dateFrom || dateTo) && (
           <p className="text-sm text-gray-600 mt-1">
             Showing {filteredAndSortedLeads.length} of {leads.length} leads
           </p>
@@ -344,6 +442,52 @@ export const LeadsTable: React.FC = () => {
             onChange={(e) => setSearchTerm(e.target.value)}
             className="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
           />
+        </div>
+      </div>
+
+      {/* Filter controls: Source + Date range (submitted_at) */}
+      <div className="px-6 py-4 border-b border-gray-200 bg-gray-50/80">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <label htmlFor="source-filter" className="text-sm font-medium text-gray-700 whitespace-nowrap">
+              Source
+            </label>
+            <select
+              id="source-filter"
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value)}
+              className="block rounded-md border border-gray-300 bg-white py-2 pl-3 pr-8 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              <option value="All">All</option>
+              <option value="Google">Google</option>
+              <option value="referral">referral</option>
+              <option value="Others">Others</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="date-from" className="text-sm font-medium text-gray-700 whitespace-nowrap">
+              From
+            </label>
+            <input
+              id="date-from"
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="block rounded-md border border-gray-300 bg-white py-2 px-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="date-to" className="text-sm font-medium text-gray-700 whitespace-nowrap">
+              To
+            </label>
+            <input
+              id="date-to"
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="block rounded-md border border-gray-300 bg-white py-2 px-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
         </div>
       </div>
 
@@ -410,6 +554,9 @@ export const LeadsTable: React.FC = () => {
                   Assignment
                 </th>
               )}
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Action
+              </th>
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
@@ -419,12 +566,24 @@ export const LeadsTable: React.FC = () => {
                   {lead.name}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  <a
-                    href={`mailto:${lead.email}`}
-                    className="text-blue-600 hover:text-blue-800 hover:underline"
-                  >
-                    {lead.email}
-                  </a>
+                  {lead.email ? (
+                    <a
+                      href={`mailto:${lead.email}`}
+                      className="text-blue-600 hover:text-blue-800 hover:underline"
+                    >
+                      {lead.email}
+                    </a>
+                  ) : lead.email_display ? (
+                    <span title="Masked (sub-admin view)" className="text-gray-700">
+                      {lead.email_display}
+                    </span>
+                  ) : lead.email_hash ? (
+                    <span title="Hashed (sub-admin view)" className="font-mono text-gray-600">
+                      {lead.email_hash.slice(0, 12)}…
+                    </span>
+                  ) : (
+                    <span className="text-gray-400">—</span>
+                  )}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                   {lead.phone ? (
@@ -434,6 +593,14 @@ export const LeadsTable: React.FC = () => {
                     >
                       {lead.phone}
                     </a>
+                  ) : lead.phone_display ? (
+                    <span title="Masked (sub-admin view)" className="text-gray-700">
+                      {lead.phone_display}
+                    </span>
+                  ) : lead.phone_hash ? (
+                    <span title="Hashed (sub-admin view)" className="font-mono text-gray-600">
+                      {lead.phone_hash.slice(0, 12)}…
+                    </span>
                   ) : (
                     <span className="text-gray-400">—</span>
                   )}
@@ -479,6 +646,38 @@ export const LeadsTable: React.FC = () => {
                     )}
                   </td>
                 )}
+                <td className="px-6 py-4 whitespace-nowrap text-sm">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={selectedTemplateByLead[lead.id] ?? ""}
+                      onChange={(e) =>
+                        setSelectedTemplateByLead((prev) => ({
+                          ...prev,
+                          [lead.id]: e.target.value,
+                        }))
+                      }
+                      className="rounded-md border border-gray-300 bg-white py-1.5 pl-2 pr-7 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="">Select template</option>
+                      {FOLLOW_UP_TEMPLATES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      size="sm"
+                      disabled={
+                        !selectedTemplateByLead[lead.id]?.trim() || sendingLeadId === lead.id
+                      }
+                      onClick={() =>
+                        handleSendFollowUp(lead.id, selectedTemplateByLead[lead.id] ?? "")
+                      }
+                    >
+                      Send
+                    </Button>
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>

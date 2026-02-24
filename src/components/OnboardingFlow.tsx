@@ -12,6 +12,7 @@ import {
   type OnboardingStep3,
 } from "../lib/onboarding-schema";
 import { Button } from "./ui/button";
+import { Label } from "./ui/label";
 import { ChevronLeft, ChevronRight, CheckCircle } from "lucide-react";
 import { Step1Fields, Step2Fields, Step3Fields } from "./onboarding";
 
@@ -43,6 +44,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const step3Form = useForm<OnboardingStep3>({
     resolver: zodResolver(OnboardingStep3Schema),
     mode: "onChange",
+    defaultValues: {
+      consent_marketing: false,
+      consent_privacy: false,
+    },
   });
 
   const [step1Data, setStep1Data] = useState<OnboardingStep1 | null>(null);
@@ -70,6 +75,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       step1: step1Data!,
       step2: step2Data!,
       step3: data,
+      consent_marketing: data.consent_marketing,
+      consent_privacy: data.consent_privacy,
+      user_agent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
+      submitted_at: new Date(),
     };
 
     onComplete?.(completeData);
@@ -188,6 +197,44 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
           <form className="space-y-8">
             {renderCurrentStep()}
+
+            {currentStep === 3 && (
+              <div className="space-y-4 rounded-md border border-gray-200 bg-gray-50 p-4">
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-900">Consent & Privacy</h3>
+                  <p className="mt-1 text-sm text-gray-500">Please review and accept our terms before proceeding.</p>
+                </div>
+                <div className="flex items-start gap-3">
+                  <input
+                    id="consent_marketing"
+                    type="checkbox"
+                    {...step3Form.register("consent_marketing")}
+                    className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-500 focus:ring-offset-0"
+                    aria-invalid={!!step3Form.formState.errors.consent_marketing}
+                  />
+                  <Label htmlFor="consent_marketing" className="cursor-pointer text-sm font-medium text-gray-700">
+                    I agree to receive marketing emails (optional)
+                  </Label>
+                </div>
+                <div className="flex items-start gap-3">
+                  <input
+                    id="consent_privacy"
+                    type="checkbox"
+                    {...step3Form.register("consent_privacy")}
+                    className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-500 focus:ring-offset-0"
+                    aria-invalid={!!step3Form.formState.errors.consent_privacy}
+                  />
+                  <Label htmlFor="consent_privacy" className="cursor-pointer text-sm font-medium text-gray-700">
+                    I have read the privacy policy
+                  </Label>
+                </div>
+                {step3Form.formState.errors.consent_privacy && (
+                  <p className="text-sm text-red-600" role="alert">
+                    {step3Form.formState.errors.consent_privacy.message}
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="flex justify-between pt-6">
               <Button

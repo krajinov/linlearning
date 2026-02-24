@@ -1,0 +1,12 @@
+# Edge Function: submit-lead is called by the public lead form (no logged-in user).
+# Rate limiting is enforced by IP inside the function, so JWT verification is disabled.
+[functions.submit-lead]
+verify_jwt = false
+
+# process-email-queue: invoked by cron or backend; protect with JWT or use --no-verify-jwt + secret.
+[functions.process-email-queue]
+verify_jwt = false
+
+# send-confirmation-email: sends lead confirmation via Resend; requires RESEND_API_KEY.
+[functions.send-confirmation-email]
+verify_jwt = false
